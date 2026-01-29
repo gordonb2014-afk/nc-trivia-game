@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NC Jeopardy! - North Carolina Trivia</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #060ce9;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      text-align: center;
+      padding: 18px 10px 10px;
+    }
+
+    header h1 {
+      font-family: 'Georgia', serif;
+      font-size: 2.6rem;
+      text-shadow: 3px 3px 6px #000;
+      letter-spacing: 2px;
+    }
+
+    header h1 span { color: #ffcc00; }
+
+    .scoreboard {
+      font-size: 1.3rem;
+      margin-top: 6px;
+      color: #ffcc00;
+      text-shadow: 1px 1px 3px #000;
+    }
+
+    /* ---- Board ---- */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      width: 90%;
+      max-width: 960px;
+      margin: 16px auto;
+    }
+
+    .category-header {
+      background: #060ce9;
+      border: 3px solid #000;
+      text-align: center;
+      padding: 12px 4px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      text-shadow: 2px 2px 4px #000;
+      color: #fff;
+    }
+
+    .cell {
+      background: #060ce9;
+      border: 3px solid #000;
+      text-align: center;
+      padding: 20px 6px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #d69f4c;
+      cursor: pointer;
+      text-shadow: 2px 2px 4px #000;
+      transition: background 0.15s;
+      user-select: none;
+    }
+
+    .cell:hover { background: #1a1aff; }
+    .cell.used {
+      background: #03065a;
+      color: #03065a;
+      cursor: default;
+      border-color: #03065a;
+    }
+
+    /* ---- Modal ---- */
+    .overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+    }
+
+    .overlay.active { display: flex; }
+
+    .modal {
+      background: #060ce9;
+      border: 5px solid #d69f4c;
+      border-radius: 10px;
+      width: 90%;
+      max-width: 620px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(0,0,0,0.8);
+    }
+
+    .modal .value-label {
+      font-size: 1.1rem;
+      color: #d69f4c;
+      margin-bottom: 8px;
+    }
+
+    .modal .question-text {
+      font-size: 1.4rem;
+      line-height: 1.5;
+      margin-bottom: 24px;
+      min-height: 60px;
+    }
+
+    .choices {
+      list-style: none;
+      display: grid;
+      gap: 10px;
+    }
+
+    .choices li {
+      background: #1a1aff;
+      border: 2px solid #d69f4c;
+      border-radius: 6px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-size: 1.05rem;
+      transition: background 0.15s;
+    }
+
+    .choices li:hover { background: #3a3aff; }
+    .choices li.correct { background: #1a8a1a; border-color: #2f2; }
+    .choices li.wrong   { background: #8a1a1a; border-color: #f44; }
+
+    .feedback {
+      margin-top: 18px;
+      font-size: 1.15rem;
+      min-height: 28px;
+    }
+
+    .btn {
+      margin-top: 16px;
+      padding: 10px 28px;
+      font-size: 1rem;
+      background: #d69f4c;
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      display: none;
+    }
+
+    .btn:hover { background: #e8b960; }
+
+    /* ---- End screen ---- */
+    .end-screen {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.92);
+      justify-content: center;
+      align-items: center;
+      z-index: 200;
+    }
+
+    .end-screen.active { display: flex; }
+
+    .end-box {
+      text-align: center;
+    }
+
+    .end-box h2 {
+      font-size: 2.4rem;
+      color: #ffcc00;
+      text-shadow: 2px 2px 6px #000;
+      margin-bottom: 12px;
+    }
+
+    .end-box p {
+      font-size: 1.4rem;
+      margin-bottom: 24px;
+    }
+
+    .end-box button {
+      padding: 12px 32px;
+      font-size: 1.1rem;
+      background: #d69f4c;
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .end-box button:hover { background: #e8b960; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span>NC</span> JEOPARDY!</h1>
+  <div class="scoreboard">Score: $<span id="score">0</span></div>
+</header>
+
+<div class="board" id="board"></div>
+
+<!-- Question modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="value-label" id="valueLabel"></div>
+    <div class="question-text" id="questionText"></div>
+    <ul class="choices" id="choices"></ul>
+    <div class="feedback" id="feedback"></div>
+    <button class="btn" id="continueBtn">Continue</button>
+  </div>
+</div>
+
+<!-- End screen -->
+<div class="end-screen" id="endScreen">
+  <div class="end-box">
+    <h2>Game Over!</h2>
+    <p>Final Score: $<span id="finalScore">0</span></p>
+    <p id="endMessage"></p>
+    <button onclick="location.reload()">Play Again</button>
+  </div>
+</div>
+
+<script>
+/*
+ * 10 difficult North Carolina trivia questions arranged into
+ * 5 Jeopardy categories with 2 questions each ($200 and $400).
+ */
+
+const categories = [
+  "NC History",
+  "NC Geography",
+  "NC Famous Figures",
+  "NC Nature & Science",
+  "NC Culture"
+];
+
+// Each clue: { category index, value, question (phrased as an answer/clue), choices, correctIndex }
+const clues = [
+  // --- NC History ---
+  {
+    cat: 0, value: 200,
+    question: "Which 1711-1715 conflict between Tuscarora tribes and European settlers was one of the bloodiest colonial wars in the Southeast?",
+    choices: ["Yamasee War", "Tuscarora War", "French and Indian War", "Pontiac's War"],
+    correct: 1
+  },
+  {
+    cat: 0, value: 400,
+    question: "The Mecklenburg Resolves of May 1775 declared independence from Britain weeks before the national Declaration. In which city were they adopted?",
+    choices: ["Raleigh", "Wilmington", "Charlotte", "New Bern"],
+    correct: 2
+  },
+
+  // --- NC Geography ---
+  {
+    cat: 1, value: 200,
+    question: "Mount Mitchell, the highest peak east of the Mississippi River, stands at what approximate elevation?",
+    choices: ["5,242 ft", "6,684 ft", "7,349 ft", "8,102 ft"],
+    correct: 1
+  },
+  {
+    cat: 1, value: 400,
+    question: "Which narrow strip of barrier islands off the NC coast, known for treacherous shoals, has earned the nickname 'Graveyard of the Atlantic'?",
+    choices: ["Bald Head Island", "The Outer Banks", "Topsail Island", "Ocracoke Island"],
+    correct: 1
+  },
+
+  // --- NC Famous Figures ---
+  {
+    cat: 2, value: 200,
+    question: "Born in Greensboro in 1862, this author wrote the short story 'The Gift of the Magi.' Who is he?",
+    choices: ["Thomas Wolfe", "O. Henry", "Charles Chesnutt", "Randall Jarrell"],
+    correct: 1
+  },
+  {
+    cat: 2, value: 400,
+    question: "Which NC-born jazz musician, nicknamed 'Diz,' was a pioneer of bebop and famous for his bent trumpet?",
+    choices: ["John Coltrane", "Thelonious Monk", "Dizzy Gillespie", "Max Roach"],
+    correct: 2
+  },
+
+  // --- NC Nature & Science ---
+  {
+    cat: 3, value: 200,
+    question: "The Venus flytrap is native to a small region within roughly a 60-mile radius of which North Carolina city?",
+    choices: ["Asheville", "Raleigh", "Wilmington", "Fayetteville"],
+    correct: 2
+  },
+  {
+    cat: 3, value: 400,
+    question: "Which rare salamander, found only in the southern Appalachian Mountains of NC, lacks lungs and breathes entirely through its skin?",
+    choices: ["Hellbender", "Blue Ridge two-lined salamander", "Weller's salamander", "Pygmy salamander"],
+    correct: 2
+  },
+
+  // --- NC Culture ---
+  {
+    cat: 4, value: 200,
+    question: "Held since 1831, the NC State Fair takes place each October in which city?",
+    choices: ["Charlotte", "Raleigh", "Durham", "Greensboro"],
+    correct: 1
+  },
+  {
+    cat: 4, value: 400,
+    question: "Which Moravian settlement, established in 1766 and now a living-history museum in Winston-Salem, is one of America's most complete colonial sites?",
+    choices: ["Bethabara", "Old Salem", "Wachovia", "Bath"],
+    correct: 1
+  }
+];
+
+// ---- Game state ----
+let score = 0;
+let answered = 0;
+const totalClues = clues.length;
+
+const boardEl     = document.getElementById('board');
+const overlay     = document.getElementById('overlay');
+const valueLabel  = document.getElementById('valueLabel');
+const questionText= document.getElementById('questionText');
+const choicesEl   = document.getElementById('choices');
+const feedbackEl  = document.getElementById('feedback');
+const continueBtn = document.getElementById('continueBtn');
+const scoreEl     = document.getElementById('score');
+const endScreen   = document.getElementById('endScreen');
+const finalScoreEl= document.getElementById('finalScore');
+const endMessage  = document.getElementById('endMessage');
+
+// Build board
+function buildBoard() {
+  // Category headers
+  categories.forEach(name => {
+    const div = document.createElement('div');
+    div.className = 'category-header';
+    div.textContent = name;
+    boardEl.appendChild(div);
+  });
+
+  // Two rows of values (200, 400)
+  [200, 400].forEach(val => {
+    categories.forEach((_, catIdx) => {
+      const clue = clues.find(c => c.cat === catIdx && c.value === val);
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.textContent = `$${val}`;
+      cell.dataset.cat = catIdx;
+      cell.dataset.value = val;
+      cell.addEventListener('click', () => openClue(cell, clue));
+      boardEl.appendChild(cell);
+    });
+  });
+}
+
+function openClue(cell, clue) {
+  if (cell.classList.contains('used')) return;
+  cell.classList.add('used');
+
+  valueLabel.textContent = `${categories[clue.cat]} — $${clue.value}`;
+  questionText.textContent = clue.question;
+  feedbackEl.textContent = '';
+  continueBtn.style.display = 'none';
+
+  choicesEl.innerHTML = '';
+  clue.choices.forEach((text, i) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    li.addEventListener('click', () => handleAnswer(li, clue, i));
+    choicesEl.appendChild(li);
+  });
+
+  overlay.classList.add('active');
+  playSelectSound();
+  playThinkMusic();
+}
+
+function handleAnswer(li, clue, chosenIdx) {
+  stopThinkMusic();
+  // Prevent double-click
+  const allLis = choicesEl.querySelectorAll('li');
+  allLis.forEach(el => el.style.pointerEvents = 'none');
+
+  if (chosenIdx === clue.correct) {
+    li.classList.add('correct');
+    score += clue.value;
+    feedbackEl.textContent = `Correct! +$${clue.value}`;
+    playCorrectSound();
+  } else {
+    li.classList.add('wrong');
+    allLis[clue.correct].classList.add('correct');
+    score -= clue.value;
+    feedbackEl.textContent = `Incorrect. The answer was: ${clue.choices[clue.correct]}  (-$${clue.value})`;
+    playWrongSound();
+  }
+
+  scoreEl.textContent = score;
+  answered++;
+  continueBtn.style.display = 'inline-block';
+}
+
+continueBtn.addEventListener('click', () => {
+  overlay.classList.remove('active');
+  if (answered === totalClues) showEnd();
+});
+
+function showEnd() {
+  finalScoreEl.textContent = score;
+  const max = clues.reduce((s, c) => s + c.value, 0);
+  if (score === max) {
+    endMessage.textContent = "Perfect score! You're a true Tar Heel expert!";
+  } else if (score >= max * 0.6) {
+    endMessage.textContent = "Great job! You really know the Old North State.";
+  } else if (score > 0) {
+    endMessage.textContent = "Not bad — brush up and try again!";
+  } else {
+    endMessage.textContent = "Tough round! Time to study up on North Carolina.";
+  }
+  endScreen.classList.add('active');
+  playEndFanfare();
+}
+
+// ---- Audio (Web Audio API — no external files needed) ----
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, duration, type, gainVal, startDelay) {
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.value = freq;
+  gain.gain.value = gainVal || 0.15;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  const t = ctx.currentTime + (startDelay || 0);
+  osc.start(t);
+  gain.gain.setValueAtTime(gainVal || 0.15, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  osc.stop(t + duration);
+}
+
+// Jeopardy-style "think" melody (plays when a clue opens)
+let thinkTimeout = null;
+function playThinkMusic() {
+  stopThinkMusic();
+  // Simple iconic descending pattern inspired by Jeopardy think music
+  const notes = [
+    // measure 1
+    {f:587.33,d:0.3,t:0},   // D5
+    {f:523.25,d:0.3,t:0.35},// C5
+    {f:466.16,d:0.3,t:0.7}, // Bb4
+    {f:440.00,d:0.3,t:1.05},// A4
+    // measure 2
+    {f:466.16,d:0.3,t:1.5}, // Bb4
+    {f:523.25,d:0.3,t:1.85},// C5
+    {f:587.33,d:0.5,t:2.2}, // D5
+    // measure 3
+    {f:523.25,d:0.3,t:2.9}, // C5
+    {f:466.16,d:0.3,t:3.25},// Bb4
+    {f:440.00,d:0.3,t:3.6}, // A4
+    {f:392.00,d:0.5,t:3.95},// G4
+  ];
+  notes.forEach(n => playTone(n.f, n.d, 'triangle', 0.1, n.t));
+  // Loop after ~5s
+  thinkTimeout = setTimeout(playThinkMusic, 5000);
+}
+
+function stopThinkMusic() {
+  if (thinkTimeout) { clearTimeout(thinkTimeout); thinkTimeout = null; }
+}
+
+function playCorrectSound() {
+  playTone(523.25, 0.15, 'square', 0.12, 0);   // C5
+  playTone(659.25, 0.15, 'square', 0.12, 0.12); // E5
+  playTone(783.99, 0.25, 'square', 0.12, 0.24); // G5
+  playTone(1046.5, 0.4,  'square', 0.14, 0.40); // C6
+}
+
+function playWrongSound() {
+  playTone(311.13, 0.3, 'sawtooth', 0.1, 0);    // Eb4
+  playTone(277.18, 0.3, 'sawtooth', 0.1, 0.25); // Db4
+  playTone(233.08, 0.5, 'sawtooth', 0.1, 0.50); // Bb3
+}
+
+function playEndFanfare() {
+  const notes = [
+    {f:392.00,d:0.2,t:0},    // G4
+    {f:440.00,d:0.2,t:0.2},  // A4
+    {f:523.25,d:0.2,t:0.4},  // C5
+    {f:587.33,d:0.2,t:0.6},  // D5
+    {f:659.25,d:0.3,t:0.8},  // E5
+    {f:783.99,d:0.5,t:1.15}, // G5
+  ];
+  notes.forEach(n => playTone(n.f, n.d, 'triangle', 0.13, n.t));
+}
+
+function playSelectSound() {
+  playTone(880, 0.08, 'sine', 0.1, 0);
+  playTone(1175, 0.12, 'sine', 0.1, 0.06);
+}
+
+buildBoard();
+</script>
+
+</body>
+</html>
